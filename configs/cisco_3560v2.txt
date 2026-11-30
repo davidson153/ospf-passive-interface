@@ -1,0 +1,47 @@
+! Cisco Catalyst 3560V2 (WS-C3560V2-24TS), IOS 12.2(50)SE5
+! Ключевые команды эксперимента. Пользовательский сегмент 192.168.10.0/24 на Fa0/1.
+
+! ---------- Исходное состояние (OSPF рассылает Hello в сегмент) ----------
+ip routing
+!
+interface FastEthernet0/1
+ no switchport
+ ip address 192.168.10.1 255.255.255.0
+ no shutdown
+!
+router ospf 1
+ router-id 1.1.1.1
+ network 192.168.10.0 0.0.0.255 area 0
+!
+! Проверка:
+!   show ip ospf interface brief
+! Результат: 19 Hello за 171 с, интервал ~9,5 с, 90 байт.
+! Плюс CDP раскрывал имя устройства, модель, версию IOS и порт.
+
+
+! ---------- Мера 1: passive-interface ----------
+router ospf 1
+ passive-interface FastEthernet0/1
+!
+! Проверка:
+!   show ip protocols
+!   (Fa0/1 в списке Passive Interface(s), сеть 192.168.10.0 0.0.0.255 area 0 по-прежнему анонсируется)
+! Результат: 0 Hello за 180 с.
+
+
+! ---------- Мера 2: отключение CDP на пользовательском порту ----------
+interface FastEthernet0/1
+ no cdp enable
+!
+! Результат: CDP 2 кадра -> 0. LLDP на устройстве по умолчанию выключен.
+
+
+! ---------- Мера 3: MD5-аутентификация OSPF ----------
+! Проверялась отдельно, без passive-interface.
+interface FastEthernet0/1
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 <KEY>
+!
+! Результат: Hello продолжают идти в сегмент (Auth Type: MD5, Key-ID 1),
+! Router ID, область и таймеры видны. От разведки не защищает,
+! но без ключа FRRouting не может стать соседом (см. frr_attacker.conf).
